@@ -1,6 +1,6 @@
 849f4ea9c214fa4ac3593b770c699f387534b11ce671264c1b10d85bdcb5997b  vendor/NOTO-CJK-LICENSE.txt
 62ad4012d4dca628fccc35994e4d5bbd41991225f402642e31145d97f641a9cd  vendor/aframe/LICENSE
-0729eeb5e37481bb39059c3e6161ec45f644854e5b658b64fe45ff2c3f9c6f33  vendor/aframe/aframe-v1.5.0.min.js
+ba438263e0e7d2bfc95654ff213fc12191f82d4144e8d92b81e6ded985784cd7  vendor/aframe/aframe-v1.5.0-csp.min.js
 db6796044313a5177feb7d33c45151614d196f8dabb33c7ab31cb629cbb21643  vendor/disabled-inspector.js
 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  vendor/mind-ar/APACHE-2.0.txt
 4f3aa5215ac0346a823170c9f9677da25c3e8bdb8243693118a3711e157d7fff  vendor/mind-ar/LICENSE

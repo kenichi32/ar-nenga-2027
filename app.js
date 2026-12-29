@@ -1,15 +1,37 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const root=new URL('.',location.href);
-const LOCAL={aframe:'vendor/aframe/aframe-v1.5.0.min.js',mindar:'vendor/mind-ar/mindar-image-aframe.prod.js',qr:'vendor/qrcodejs/qrcode.min.js'};
+const LOCAL={aframe:'vendor/aframe/aframe-v1.5.0-csp.min.js',mindar:'vendor/mind-ar/mindar-image-aframe.prod.js',qr:'vendor/qrcodejs/qrcode.min.js'};
 // All optional A-Frame asset roots are same-origin; unused remote VR features are blocked by CSP.
 window.AFRAME_CDN_ROOT=new URL('vendor/aframe/',root).href;
 const loaded=new Map();
-function script(url){if(!loaded.has(url))loaded.set(url,new Promise((ok,no)=>{let s=document.createElement('script');s.src=url;s.onload=ok;s.onerror=()=>{loaded.delete(url);s.remove();no(new Error('ライブラリを読み込めません。通信環境を確認してください。'))};document.head.append(s)}));return loaded.get(url)}
+// A successful script download does not guarantee that JavaScript initialized.
+const checks={
+ [LOCAL.aframe]:{name:'A-Frame',ready:()=>!!(window.AFRAME?.THREE&&window.AFRAME?.registerComponent)},
+ [LOCAL.mindar]:{name:'MindAR',ready:()=>!!(window.MINDAR?.IMAGE?.Controller&&window.AFRAME?.systems?.['mindar-image-system'])},
+ [LOCAL.qr]:{name:'QRコード',ready:()=>typeof window.QRCode==='function'}
+};
+function script(url){
+ if(!loaded.has(url)){
+  const check=checks[url];
+  const task=new Promise((ok,no)=>{
+   const s=document.createElement('script');
+   s.src=new URL(url,root).href;
+   s.async=false;
+   function fail(message){s.remove();no(Error(message))}
+   s.onload=()=>{if(check&&!check.ready())fail(check.name+'の初期化に失敗しました。ページを再読み込みしてください。');else ok()};
+   s.onerror=()=>fail((check?.name||'ライブラリ')+'を読み込めません。通信環境と公開ファイルを確認してください。');
+   document.head.append(s);
+  });
+  loaded.set(url,task);
+  task.catch(()=>{if(loaded.get(url)===task)loaded.delete(url)});
+ }
+ return loaded.get(url);
+}
 const timeout=(p,ms,msg)=>{let id;return Promise.race([p,new Promise((_,no)=>id=setTimeout(()=>no(new Error(msg)),ms))]).finally(()=>clearTimeout(id))};
 let qrImage=null;
 $('url').value=root.protocol==='https:'?root.href:'';
-async function makeQR(){try{const u=new URL($('url').value);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error('認証情報・クエリ・フラグメントを含まない公開HTTPSのURLを入力してください。');$('qrstatus').textContent='QRコードを生成中…';await script(LOCAL.qr);$('qr').replaceChildren();new QRCode($('qr'),{text:u.href,width:320,height:320,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});qrImage=$('qr').querySelector('canvas');$('qrstatus').textContent='QRコードのリンク先：'+u.href;}catch(e){$('qrstatus').textContent=e.message;}}
+async function makeQR(){try{const u=new URL($('url').value);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error('認証情報・クエリ・フラグメントを含まない公開HTTPSのURLを入力してください。');$('qrstatus').textContent='QRコードを生成中…';await script(LOCAL.qr);$('qr').replaceChildren();new window.QRCode($('qr'),{text:u.href,width:320,height:320,colorDark:'#000000',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel.M});qrImage=$('qr').querySelector('canvas');$('qrstatus').textContent='QRコードのリンク先：'+u.href;}catch(e){$('qrstatus').textContent=e.message;}}
 $('makeqr').onclick=makeQR;$('url').addEventListener('change',makeQR);makeQR();
 function download(url,name){const a=document.createElement('a');a.href=url;a.download=name;a.click()}
 $('saveqr').onclick=()=>{if(!qrImage)return $('qrstatus').textContent='QRコードを生成してから保存してください。';const c=document.createElement('canvas');c.width=c.height=400;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,400,400);ctx.imageSmoothingEnabled=false;ctx.drawImage(qrImage,40,40,320,320);download(c.toDataURL('image/png'),'nenga2027-qr.png')};
@@ -23,7 +45,7 @@ async function getMind(status){if(!mindPromise)mindPromise=(async()=>{let data;t
 $('savemind').onclick=async()=>{const b=$('savemind');b.disabled=true;try{const data=await timeout(getMind(t=>$('qrstatus').textContent=t),180000,'認識データの生成がタイムアウトしました。');const u=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));download(u,'targets.mind');setTimeout(()=>URL.revokeObjectURL(u),2000);$('qrstatus').textContent='認識データを保存しました。無料公開する際に同じフォルダに置くと初回待ち時間を短縮できます。'}catch(e){$('qrstatus').textContent=e.message}finally{b.disabled=false}};
 let registered=false,glyphs=null;
 async function libraries(ar){await script(LOCAL.aframe);if(ar)await script(LOCAL.mindar);if(!glyphs){const r=await fetch('./glyphs.json',{credentials:'same-origin'});if(!r.ok)throw Error('文字データが読み込めません。');glyphs=await r.json()}if(!registered){registerSculpture();registered=true}}
-function registerSculpture(){const T=AFRAME.THREE;AFRAME.registerComponent('nenga-sculpture',{
+function registerSculpture(){const AFRAME=window.AFRAME;const T=AFRAME.THREE;AFRAME.registerComponent('nenga-sculpture',{
  init(){const scene=new T.Group();this.el.setObject3D('sculpture',scene);this.scene=scene;const gold=new T.MeshStandardMaterial({color:0xffcb62,metalness:.63,roughness:.28}),wool=new T.MeshStandardMaterial({color:0xfff3d5,roughness:.8}),skin=new T.MeshStandardMaterial({color:0x34464a,roughness:.65}),pink=new T.MeshStandardMaterial({color:0xe3a1a0}),black=new T.MeshStandardMaterial({color:0x111b19}),white=new T.MeshStandardMaterial({color:0xffffff});
  const sphere=new T.SphereGeometry(1,20,14);
  function ball(parent,mat,x,y,z,sx,sy,sz){const m=new T.Mesh(sphere,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);parent.add(m);return m}

@@ -1,10 +1,18 @@
 第三者ライブラリの取得・検証記録
-公式npmレジストリからバージョン固定のtarballを取得。各tarballのSHA-512がnpm metadata dist.integrityと一致したことを確認。パッケージ本体の配布JSは変更していません。個別ライセンスはvendor配下に同梱。
+公式npmレジストリからバージョン固定のtarballを取得。各tarballのSHA-512がnpm metadata dist.integrityと一致したことを確認。MindAR・QRCode.jsの配布JSは変更していません。A-Frameは以下の局所修正を適用。個別ライセンスはvendor配下に同梱。
 A-Frame/MindAR内部の全依存コードを個別監査したわけではありません。CSPで外部の読み込み・通信を制限します。
 
 aframe 1.5.0
 source: https://registry.npmjs.org/aframe/-/aframe-1.5.0.tgz
 integrity: sha512-QvxxF2jbQbSDnPouPveSm93OxfFUu5V6UmQoLbbf207BR/o4bM3trpMDCoGiYE2oQCe0d/VG56OyFmYDwYDfBg==
+
+A-Frame CSP修正（ローカル配布ビルド）
+元ファイルSHA-256: 0729eeb5e37481bb39059c3e6161ec45f644854e5b658b64fe45ff2c3f9c6f33
+・統計表示ヘルパーの new Function を、同じプロパティを返すクロージャ（名前付きプロパティ）へ置換。
+・Webpackのグローバルオブジェクト取得フォールバックの new Function を self/window/this への直接参照へ置換。
+・その他のコードは原版のまま。CSPに unsafe-eval を許可しない。
+修正版: vendor/aframe/aframe-v1.5.0-csp.min.js
+修正後のハッシュは VENDOR-SHA256.txt に記録。
 
 mind-ar 1.2.5
 source: https://registry.npmjs.org/mind-ar/-/mind-ar-1.2.5.tgz
