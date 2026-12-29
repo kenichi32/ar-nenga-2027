@@ -116,6 +116,9 @@ async function startCamera(c, data){
  video.autoplay=true;video.muted=true;video.defaultMuted=true;video.playsInline=true;video.setAttribute('playsinline','');video.setAttribute('aria-hidden','true');video.className='ar-camera-video';
  $('scene-wrap').prepend(video);system.container=$('scene-wrap');system.video=video;
  video.srcObject=stream;await waitVideo(c);if(!isActive(c))return;
+ // MindAR's InputLoader draws using video.width/height, not video.videoWidth/Height.
+ // A CSS-sized video has width/height DOM properties of 0 unless set explicitly.
+ video.width=video.videoWidth;video.height=video.videoHeight;
  await timeout(video.play(),15000,'カメラ映像を再生できませんでした。');if(!isActive(c))return;
  const Controller=window.MINDAR.IMAGE.Controller;
  const controller=new Controller({inputWidth:video.videoWidth,inputHeight:video.videoHeight,maxTrack:system.maxTrack,filterMinCF:system.filterMinCF,filterBeta:system.filterBeta,missTolerance:system.missTolerance,warmupTolerance:system.warmupTolerance,onUpdate:update=>{
