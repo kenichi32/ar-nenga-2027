@@ -8,7 +8,7 @@ let libraryPromise;
 async function libraries(){if(!libraryPromise)libraryPromise=(async()=>{
  await script('vendor/aframe/aframe-v1.5.0-csp.min.js');if(!window.AFRAME?.THREE)throw Error('A-Frameの初期化に失敗しました。');
  await script('vendor/mind-ar/mindar-image-aframe.prod.js');if(!window.MINDAR?.IMAGE?.Controller)throw Error('MindARの初期化に失敗しました。');
- await script('config.js');await script('marker.js');await script('kakizome.js');await script('kakizome-aframe.js');
+ await script('config.js');await script('marker.js');await script('drum-art.js');await script('kakizome.js');await script('kakizome-aframe.js');
  const res=await fetch('./config.json'+version,{cache:'no-cache',credentials:'same-origin'});if(!res.ok)throw Error('設定ファイルを読み込めません。');window.NENGA_SETTINGS=NengaConfig.validate(await res.json());
 })().catch(e=>{libraryPromise=null;throw e});return libraryPromise}
 async function getMind(){const r=await fetch('./targets.mind'+version,{credentials:'same-origin',cache:'no-cache'});if(!r.ok||r.headers.get('content-type')?.includes('text/html'))throw Error('認識データがありません。');return r.arrayBuffer()}

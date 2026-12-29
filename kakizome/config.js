@@ -1,10 +1,10 @@
 /* Shared, data-only settings. Does not read storage or make any network requests. */
 (function(global){
 'use strict';
-const defaults=Object.freeze({schemaVersion:1,template:'sheep-calligraphy',publicUrl:'https://kenichi32.github.io/ar-nenga-2027/kakizome/',printGuide:'スマートフォンでAR年賀状をお楽しみください。',printGuideSub:'QRコードを読み取って、絵柄全体にかざしてください。',hornColor:'#211917',hornShape:'classic',markerFrame:'washi',greetingFont:'strokes',commentFont:'sans',greeting:'謹賀新年',comment:'笑顔あふれる一年になりますように',year:'2027',seal:'未',backgroundColor:'#00b2b3',textColor:'#ffce71',commentColor:'#ffffff',sealColor:'#b34238',sheepScale:1,sheepX:0,sheepY:0,duration:19,bowEnabled:true,sparklesEnabled:true});
+const defaults=Object.freeze({schemaVersion:1,template:'sheep-calligraphy',publicUrl:'https://kenichi32.github.io/ar-nenga-2027/kakizome/',printGuide:'スマートフォンでAR年賀状をお楽しみください。',printGuideSub:'QRコードを読み取って、絵柄全体にかざしてください。',hornColor:'#211917',hornShape:'classic',markerFrame:'washi',greetingFont:'strokes',commentFont:'sans',greeting:'謹賀新年',comment:'笑顔あふれる一年になりますように',year:'2027',seal:'未',backgroundColor:'#00b2b3',textColor:'#ffce71',commentColor:'#ffffff',sealColor:'#b34238',costume:'deel',sheepPhone:true,drumEnabled:true,sheepScale:1,sheepX:0,sheepY:0,duration:19,bowEnabled:true,sparklesEnabled:true});
 const bounds=Object.freeze({sheepScale:[.65,1.35],sheepX:[-.35,.35],sheepY:[-.20,.20],duration:[10,35]});
 const lengths=Object.freeze({greeting:24,comment:60,year:12,seal:2,printGuide:36,printGuideSub:48});
-const choices={template:['sheep-calligraphy'],hornShape:['classic','compact'],markerFrame:['washi','geometric'],greetingFont:['strokes','serif','sans'],commentFont:['sans','serif']};
+const choices={template:['sheep-calligraphy'],hornShape:['classic','compact'],markerFrame:['washi','geometric'],greetingFont:['strokes','serif','sans'],commentFont:['sans','serif'],costume:['none','deel']};
 const colors=['hornColor','backgroundColor','textColor','commentColor','sealColor'];
 function validate(value){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('JSONは設定オブジェクトである必要があります。');

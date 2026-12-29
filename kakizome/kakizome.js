@@ -93,7 +93,7 @@ function create(T,options={}){
  // Sheep: original 3D model, reference's elongated white face, dark spiral horns and ears.
  const sheep=new T.Group();root.add(sheep);
  const body=ball(sheep,ivory,0,-.39,.13,.37,.31,.25);
- for(let i=0;i<10;i++){let a=i*TAU/10;ball(sheep,ivory,.26*Math.cos(a),-.39+.20*Math.sin(a),.13,.135,.13,.145)}
+ for(let i=0;i<10;i++){let a=i*TAU/10;if(cfg.costume==='none')ball(sheep,ivory,.26*Math.cos(a),-.39+.20*Math.sin(a),.13,.135,.13,.145)}
  const legs=[];for(const side of [-1,1]){const leg=new T.Group();sheep.add(leg);leg.position.set(side*.16,-.6,.16);ball(leg,ivory,0,-.09,0,.08,.15,.085);ball(leg,black,0,-.205,.02,.085,.065,.09);legs.push(leg)}
  const head=new T.Group();sheep.add(head);head.position.set(0,.03,.25);
  const horns=new T.Group();head.add(horns);
@@ -103,7 +103,44 @@ function create(T,options={}){
  const eyes=[];for(const side of [-1,1])eyes.push(ball(head,black,side*.105,.09,.221,.033,.038,.024));
  line([[-.052,-.213,.201],[0,-.23,.209],[.052,-.213,.201]],.021,black,head);
  line([[0,-.23,.209],[0,-.257,.199]],.014,black,head);
- const arms=[];for(const side of [-1,1]){const arm=new T.Group();sheep.add(arm);arm.position.set(side*.29,-.32,.26);ball(arm,ivory,0,-.10,0,.09,.18,.085);ball(arm,black,0,-.24,.01,.085,.075,.09);arms.push(arm)}
+ // Original deel-inspired travel coat, with gold piping and a vermilion waist sash.
+ const coat=new T.Group();sheep.add(coat);coat.visible=cfg.costume==='deel';
+ const fabric=mat(0x223b57,{roughness:.94}),trim=mat(0xd6a94e,{roughness:.74}),sash=mat(0xa84435,{roughness:.9});
+ if(cfg.costume==='deel'){
+  const profile=[[0,-.724],[.34,-.724],[.383,-.65],[.397,-.51],[.378,-.34],[.31,-.21],[.24,-.147],[.19,-.13],[0,-.13]].map(([x,y])=>new T.Vector2(x,y));
+  const robe=mesh(new T.LatheGeometry(profile,40),fabric,coat);robe.position.z=.14;robe.scale.z=.79;
+  function ring(radius,y,thick,m){
+   const o=mesh(new T.TorusGeometry(radius,thick,8,64),m,coat);o.rotation.x=Math.PI/2;o.position.set(0,y,.14);o.scale.y=.79;return o;
+  }
+  ring(.349,-.696,.014,trim);ring(.204,-.14,.014,trim);
+  // The asymmetric overlap of the robe and the ornamental collar.
+  line([[-.13,-.15,.272],[.015,-.21,.372],[.13,-.29,.414],[.12,-.40,.435],[.10,-.50,.448],[.06,-.61,.437],[.045,-.70,.395]],.016,trim,coat);
+  const belt=mesh(new T.CylinderGeometry(.401,.405,.081,40),sash,coat);belt.position.set(0,-.47,.14);belt.scale.z=.80;
+  ring(.404,-.432,.012,trim);ring(.407,-.509,.010,trim);
+  ball(coat,sash,.20,-.47,.408,.067,.064,.035);
+  const tail=mesh(new T.BoxGeometry(.067,.18,.027),sash,coat);tail.position.set(.225,-.56,.407);tail.rotation.z=.24;
+  const tail2=mesh(new T.BoxGeometry(.041,.15,.025),sash,coat);tail2.position.set(.16,-.55,.42);tail2.rotation.z=-.18;
+ }
+ const arms=[];for(const side of [-1,1]){const arm=new T.Group();sheep.add(arm);arm.position.set(side*.29,-.32,.26);ball(arm,cfg.costume==='deel'?fabric:ivory,0,-.10,0,.09,.18,.085);if(cfg.costume==='deel'){const cuff=mesh(new T.CylinderGeometry(.091,.084,.036,24),trim,arm);cuff.position.set(0,-.205,.004);}ball(arm,black,0,-.24,.01,.085,.075,.09);arms.push(arm)}
+ // Small toy phone raised briefly before the brush appears.
+ const phone=new T.Group();arms[0].add(phone);
+ const phoneBack=mat(0x283239,{roughness:.48}),phoneScreen=mat(0x55878a,{roughness:.35,emissive:0x173334,emissiveIntensity:.3});
+ const handset=mesh(new T.BoxGeometry(.15,.24,.037),phoneBack,phone);
+ mesh(new T.BoxGeometry(.125,.19,.006),phoneScreen,phone).position.z=.022;
+ ball(phone,black,0,.104,.023,.013,.008,.003);
+ phone.position.set(-.018,-.24,.08);phone.rotation.z=.10;
+ // Illustrated companion: use the original locally embedded transparent PNG.
+ let drum=null,drumMat=null,drumHeight=1.4;
+ if(cfg.drumEnabled&&global.NengaDrumArt){
+  const src=global.NengaDrumArt,tex=new T.Texture();tex.colorSpace=T.SRGBColorSpace||tex.colorSpace;textures.push(tex);
+  const img=src.image;
+  if(img.complete&&img.naturalWidth){tex.image=img;tex.needsUpdate=true;}else img.addEventListener('load',()=>{tex.image=img;tex.needsUpdate=true},{once:true});
+  drumMat=new T.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.012,opacity:0,toneMapped:false,depthWrite:false});allMats.push(drumMat);
+  // Keep the chibi companion smaller than the portrait illustration and align feet with the sheep.
+  const aspect=src.width/src.height;drumHeight=Math.min(1.40,1.08/aspect);
+  drum=mesh(new T.PlaneGeometry(drumHeight*aspect,drumHeight),drumMat);drum.renderOrder=5;drum.name='drum-illustration';drum.visible=false;
+ }
+
  // Oversized calligraphy brush: pointed bristles, ferrule, wood and decorative cap.
  const brush=new T.Group();root.add(brush);
  const bristle=mat(0x30251e,{roughness:.9}),wood=mat(0x8b4c31,{roughness:.62}),metal=mat(0xc49a51,{metalness:.6,roughness:.35});
@@ -204,7 +241,7 @@ function create(T,options={}){
   sheep.visible=t>.72;sheep.scale.setScalar(.001+emerging*(1-.001));sheep.position.set(0,-.04,.04+.14*emerging);
   head.rotation.x=0;sheep.rotation.set(0,0,0);
   horns.visible=t>=2.37;
-  body.visible=t>1.05;legs.forEach(v=>v.visible=t>1.05);arms.forEach(v=>{v.visible=t>1.05;v.rotation.z=0});
+  body.visible=t>1.05;coat.visible=cfg.costume==='deel'&&t>1.05;legs.forEach(v=>v.visible=t>1.05);arms.forEach(v=>{v.visible=t>1.05;v.rotation.z=0});
   const blink=Math.max(0,1-Math.abs((t-2.55)/.13),1-Math.abs((t-18.7)/.13));eyes.forEach(e=>e.scale.y=.038*(1-.92*blink));
   brush.visible=t>3.15&&t<16.1;brush.scale.setScalar(smooth((t-3.15)/.75)*(1-smooth((t-15.7)/.40)));
   const show=smooth((t-3.0)/1.4);
@@ -228,7 +265,18 @@ function create(T,options={}){
    tip.copy(getTip(writeEnd)).lerp(new T.Vector3(1.54,-.83,.055),settle);hand.set(sheep.position.x+.17,-.55,.37);positionBrush(tip,hand);
    const bow=cfg.bowEnabled&&t>16.9&&t<18.3?Math.sin(Math.PI*clamp((t-16.9)/1.4)):0;sheep.rotation.x=.44*bow;head.rotation.x=.19*bow;sheep.position.y-=.075*bow;
   }
+  // The phone is raised only after the sheep is fully formed; it disappears as the brush comes out.
+  phone.visible=cfg.sheepPhone&&t>=2.38&&t<3.52;
+  if(phone.visible){const q=smooth((t-2.38)/.22)*(1-smooth((t-3.24)/.28));arms[0].rotation.z=-1.12*q;phone.rotation.z=.10+.98*q;phone.scale.setScalar(.7+.3*q);}
   sheep.position.x+=cfg.sheepX;sheep.position.y+=cfg.sheepY;sheep.scale.multiplyScalar(cfg.sheepScale);
+  // The companion waves on the right during the first strokes, then exits.
+  // Keep the lower commentary and final calligraphy unobstructed.
+  if(drum){
+   const enter=smooth((t-2.85)/.55),leave=smooth((t-6.0)/.65),opacity=enter*(1-leave);
+   drum.visible=opacity>.005;drumMat.opacity=opacity;
+   drum.position.set(1.48-.39*enter+.40*leave,-.98+drumHeight*.5+.018*Math.sin(t*5),.17);
+   drum.rotation.z=.025*Math.sin(t*4)*opacity;drum.scale.setScalar(.76+.24*enter);
+  }
   const inkTime=clamp(t,0,writeEnd);if(Math.abs(inkTime-lastInk)>.006){drawInk(inkTime);lastInk=inkTime}
   const lift=smooth((t-15.25)/1.5);solid.visible=t>=15.25;solid.position.z=.25*lift;ink.visible=t>=writeStart&&lift<.999;inkMat.opacity=1-.86*lift;
   seal.scale.setScalar(.001+.999*smooth((t-16.0)/.65));seal.visible=!!cfg.seal.trim()&&t>16;year.visible=!!cfg.year.trim()&&t>16.2;yearMat.opacity=smooth((t-16.2)/.65);comment.visible=!!cfg.comment.trim()&&t>18.0;commentMat.opacity=smooth((t-18.0)/.75);
@@ -238,7 +286,7 @@ function create(T,options={}){
     o.position.set(Math.cos(a)*r,.43+Math.sin(a)*r,.14+Math.sin(f*Math.PI)*(.20+(i%5)*.05));o.scale.setScalar(.025*Math.sin(Math.PI*clamp(f+.04))*(1+(i%3)*.24));o.rotation.set(a+age,a/2,age*2)
   });
  }
- function chapter(elapsed){const t=clamp(elapsed/duration)*DURATION;return t<.72?'黒い渦巻き':t<3.15?'羊の誕生':t<writeStart?'筆を取り出す':t<writeEnd?'書き初め · '+glyphs[Math.min(glyphs.length-1,strokeList.find(s=>s.end>=t)?.k??glyphs.length-1)]:t<16.9?'文字が浮かび上がる':t<18.3?'新年のご挨拶':t<18.95&&cfg.comment.trim()?'一言コメント':'完成'}
+ function chapter(elapsed){const t=clamp(elapsed/duration)*DURATION;return t<.72?'黒い渦巻き':t<3.15?'羊の誕生':t<writeStart?(cfg.drumEnabled&&t>=2.9?'ドラムが登場':'筆を取り出す'):t<writeEnd?'書き初め · '+glyphs[Math.min(glyphs.length-1,strokeList.find(s=>s.end>=t)?.k??glyphs.length-1)]:t<16.9?'文字が浮かび上がる':t<18.3?'新年のご挨拶':t<18.95&&cfg.comment.trim()?'一言コメント':'完成'}
  function dispose(){for(const g of geoms)g.dispose();for(const m of allMats)m.dispose();for(const t of [inkTex,sealTex,yearTex,...textures])t.dispose();root.removeFromParent()}
  update(0);return {root,update,dispose,chapter,duration,strokeCount:exact?strokeList.length:0,mode:exact?'strokes':'glyphs',markerWidth:width};
 }
