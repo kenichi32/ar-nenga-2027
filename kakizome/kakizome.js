@@ -183,7 +183,7 @@ function create(T,options={}){
  const sparkMat=mat(0xffd876,{metalness:.3,emissive:0x735017,emissiveIntensity:.3});
  for(let i=0;i<52;i++){const o=mesh(new T.OctahedronGeometry(1),sparkMat,sparkGroup);sparks.push(o)}
  // The small red seal appears on completion, not on the printed design.
- const seal=new T.Group();root.add(seal);seal.position.set(1.45,-.80,.03);
+ const seal=new T.Group();root.add(seal);seal.position.set(cfg.drumEnabled?1.63:1.45,-.80,.03);
  const red=mat(cfg.sealColor);mesh(new T.BoxGeometry(.25,.25,.024),red,seal);
  const sealCanvas=document.createElement('canvas');sealCanvas.width=128;sealCanvas.height=128;const sc=sealCanvas.getContext('2d');sc.clearRect(0,0,128,128);sc.strokeStyle='#fff8da';sc.lineWidth=5;sc.strokeRect(12,12,104,104);sc.fillStyle='#fff8da';sc.font='bold '+(Array.from(cfg.seal).length>1?49:78)+'px serif';sc.textAlign='center';sc.textBaseline='middle';sc.fillText(cfg.seal,64,69,101);
  const sealTex=new T.CanvasTexture(sealCanvas),sealMat=new T.MeshBasicMaterial({map:sealTex,transparent:true});allMats.push(sealMat);const st=mesh(new T.PlaneGeometry(.25,.25),sealMat,seal);st.position.z=.014;
@@ -192,7 +192,7 @@ function create(T,options={}){
  yc.clearRect(0,0,512,160);yc.font='600 114px Georgia, serif';yc.fillStyle=cfg.textColor;yc.textAlign='center';yc.textBaseline='middle';yc.fillText(Array.from(cfg.year).join(' '),256,78,480);yc.strokeStyle=cfg.textColor;yc.lineWidth=2;yc.beginPath();yc.moveTo(68,145);yc.lineTo(444,145);yc.stroke();
  const yearTex=new T.CanvasTexture(yearCanvas);if(T.SRGBColorSpace)yearTex.colorSpace=T.SRGBColorSpace;
  const yearMat=new T.MeshBasicMaterial({map:yearTex,transparent:true,toneMapped:false,depthWrite:false});allMats.push(yearMat);
- const year=mesh(new T.PlaneGeometry(1.24,.39),yearMat);year.position.set(-.83,cfg.comment.trim()?-.86:-.55,.027);year.renderOrder=2;
+ const year=mesh(new T.PlaneGeometry(1.24,.39),yearMat);year.position.set(cfg.drumEnabled?-.92:-.83,cfg.comment.trim()?-.86:-.55,.027);year.renderOrder=2;
  // Display the final comment, fitting natural lines within the lower-left area.
  const commentCanvas=document.createElement('canvas');commentCanvas.width=1024;commentCanvas.height=250;
  const cc=commentCanvas.getContext('2d');cc.fillStyle=cfg.commentColor;cc.textAlign='center';cc.textBaseline='middle';
@@ -201,7 +201,7 @@ function create(T,options={}){
  lines.forEach((line,i)=>cc.fillText(line,512,125+(i-(lines.length-1)/2)*lineHeight,970));
  const commentTex=new T.CanvasTexture(commentCanvas);if(T.SRGBColorSpace)commentTex.colorSpace=T.SRGBColorSpace;textures.push(commentTex);
  const commentMat=new T.MeshBasicMaterial({map:commentTex,transparent:true,toneMapped:false,depthWrite:false});allMats.push(commentMat);
- const comment=mesh(new T.PlaneGeometry(2.02,.49),commentMat);comment.position.set(-.66,-.43,.038);comment.renderOrder=3;
+ const comment=mesh(new T.PlaneGeometry(cfg.drumEnabled?1.75:2.02,.49),commentMat);comment.position.set(cfg.drumEnabled?-.90:-.66,-.43,.038);comment.renderOrder=3;
  function toPixel(v){return [(v.x/width+.5)*inkCanvas.width,(.5-v.y/height)*inkCanvas.height]}
  function drawGlyph(ctx,cell,f,color){
   const x=(cell.x/width+.5)*inkCanvas.width,y=(.5-cell.y/height)*inkCanvas.height;
@@ -250,8 +250,8 @@ function create(T,options={}){
    tip.copy(getTip(t));
    // Follow brush in x, keeping the character below text. Same point drives the ink and bristles.
    sheep.position.x=clamp(tip.x-.27,-1.38,1.35);
-   sheep.position.y=-.58+.021*Math.sin(t*14);
-   sheep.rotation.z=.045*Math.sin(t*13);
+   sheep.position.y=-.58;
+   sheep.rotation.z=0;
    arms[1].rotation.z=.9;arms[0].rotation.z=-.18;
    hand.set(sheep.position.x+.20,sheep.position.y-.02,.36);
    positionBrush(tip,hand);
@@ -261,7 +261,7 @@ function create(T,options={}){
    hand.set(sheep.position.x+.20,sheep.position.y-.02,.30+.15*p);
    positionBrush(tip,hand);
   }else{
-   const settle=smooth((t-writeEnd)/1.1);sheep.position.set(mix(1.2,.97,settle),-.58,.23);sheep.rotation.z=0;arms[1].rotation.z=.25*(1-settle);
+   const settle=smooth((t-writeEnd)/1.1);sheep.position.set(mix(1.2,cfg.drumEnabled?1.13:.97,settle),-.58,.23);sheep.rotation.z=0;arms[1].rotation.z=.25*(1-settle);
    tip.copy(getTip(writeEnd)).lerp(new T.Vector3(1.54,-.83,.055),settle);hand.set(sheep.position.x+.17,-.55,.37);positionBrush(tip,hand);
    const bow=cfg.bowEnabled&&t>16.9&&t<18.3?Math.sin(Math.PI*clamp((t-16.9)/1.4)):0;sheep.rotation.x=.44*bow;head.rotation.x=.19*bow;sheep.position.y-=.075*bow;
   }
@@ -269,13 +269,14 @@ function create(T,options={}){
   phone.visible=cfg.sheepPhone&&t>=2.38&&t<3.52;
   if(phone.visible){const q=smooth((t-2.38)/.22)*(1-smooth((t-3.24)/.28));arms[0].rotation.z=-1.12*q;phone.rotation.z=.10+.98*q;phone.scale.setScalar(.7+.3*q);}
   sheep.position.x+=cfg.sheepX;sheep.position.y+=cfg.sheepY;sheep.scale.multiplyScalar(cfg.sheepScale);
-  // The companion waves on the right during the first strokes, then exits.
-  // Keep the lower commentary and final calligraphy unobstructed.
+  // The companion remains on the card through the completed greeting.
+  // Early entrance is larger; gradually settle in the lower center beside the sheep.
   if(drum){
-   const enter=smooth((t-2.85)/.55),leave=smooth((t-6.0)/.65),opacity=enter*(1-leave);
-   drum.visible=opacity>.005;drumMat.opacity=opacity;
-   drum.position.set(1.48-.39*enter+.40*leave,-.98+drumHeight*.5+.018*Math.sin(t*5),.17);
-   drum.rotation.z=.025*Math.sin(t*4)*opacity;drum.scale.setScalar(.76+.24*enter);
+   const enter=smooth((t-2.85)/.55),settle=smooth((t-6.0)/1.5),shift=smooth((t-10.0)/2.2);
+   const size=mix(.76+.24*enter,.56,settle);
+   drum.visible=enter>.005;drumMat.opacity=enter;
+   drum.position.set(mix(1.48-.39*enter,.39,shift),-.99+drumHeight*.5*size,.10);
+   drum.rotation.z=0;drum.scale.setScalar(size);
   }
   const inkTime=clamp(t,0,writeEnd);if(Math.abs(inkTime-lastInk)>.006){drawInk(inkTime);lastInk=inkTime}
   const lift=smooth((t-15.25)/1.5);solid.visible=t>=15.25;solid.position.z=.25*lift;ink.visible=t>=writeStart&&lift<.999;inkMat.opacity=1-.86*lift;

@@ -42,9 +42,7 @@ function dispose(c){
  c.closed=true;c.abort.abort();
  if(c.cleanupLayout)c.cleanupLayout();
  clearTimeout(c.rebuildTimer);clearInterval(c.poll);clearTimeout(c.commentTimer);
- if(c.previewFrame)cancelAnimationFrame(c.previewFrame);
- if(c.previewAnim)c.previewAnim.dispose();
- if(c.previewRenderer){c.previewRenderer.dispose();c.previewRenderer.domElement.remove();}
+ if(c.resetTracking)c.resetTracking();
  // Stop every track even if AR initialization did not complete.
  stopTracks(c.stream);
  if(c.video){stopTracks(c.video.srcObject);try{c.video.pause();c.video.srcObject=null}catch{}c.video.remove()}
@@ -54,7 +52,7 @@ function dispose(c){
  $('scene-wrap').querySelectorAll('video').forEach(v=>{stopTracks(v.srcObject);try{v.srcObject=null}catch{}v.remove()});
 }
 function endStage(){session++;const c=active;dispose(c);$('scene-wrap').replaceChildren();$('scene-wrap').style.transform='';$('stage').hidden=true;document.body.style.overflow='';}
-function errorStage(c,e){if(!isActive(c))return;dispose(c);$('reticle').hidden=true;$('retry').hidden=false;$('zoom').hidden=true;$('enlarge').hidden=true;$('read-comment').hidden=true;$('large-comment').hidden=true;st(e?.name==='NotAllowedError'?'カメラが許可されませんでした。Safari / Chromeの設定を確認してください。':e?.message||'起動できませんでした。')}
+function errorStage(c,e){if(!isActive(c))return;dispose(c);$('reticle').hidden=true;$('retry').hidden=false;$('zoom').hidden=true;$('large-comment').hidden=true;st(e?.name==='NotAllowedError'?'カメラが許可されませんでした。Safari / Chromeの設定を確認してください。':e?.message||'起動できませんでした。')}
 function waitVideo(c){
  return new Promise((resolve,reject)=>{
   const v=c.video;let timer;
@@ -65,6 +63,29 @@ function waitVideo(c){
   v.addEventListener('loadedmetadata',ready);v.addEventListener('error',fail,{once:true});c.abort.signal.addEventListener('abort',abort,{once:true});
   timer=setTimeout(()=>finish(new Error('カメラ映像の準備がタイムアウトしました。')),15000);ready();
  });
+}
+// Stabilize small tracking fluctuations without pinning AR to the screen.
+// Translation units correspond to the target image pixels. Quaternion slerp
+// avoids distorted rotations caused by averaging 4x4 matrices directly.
+function createPoseFilter(T,targetWidth){
+ const p=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3();
+ const targetP=new T.Vector3(),targetQ=new T.Quaternion(),targetS=new T.Vector3(),matrix=new T.Matrix4(),output=new T.Matrix4();
+ const deadP=Math.max(2,targetWidth*.0055),deadQ=Math.PI/180*.75,deadS=.0025;
+ let initialized=false,last=0;
+ function update(values,now){
+  matrix.fromArray(values);matrix.decompose(targetP,targetQ,targetS);
+  if(!initialized){p.copy(targetP);q.copy(targetQ);scale.copy(targetS);initialized=true;last=now;return output.compose(p,q,scale).toArray();}
+  const dt=Math.min(.09,Math.max(.012,(now-last)/1000));last=now;
+  const distance=p.distanceTo(targetP),angle=q.angleTo(targetQ),sizeDistance=scale.distanceTo(targetS);
+  // Rapid intentional movements catch up faster, but tiny jitter is held still.
+  const tau=Math.max(.12,.28-.16*Math.min(1,Math.max(distance/(targetWidth*.16),angle/.30)));
+  const alpha=1-Math.exp(-dt/tau);
+  if(distance>deadP)p.lerp(targetP,alpha*(1-deadP/distance));
+  if(angle>deadQ)q.slerp(targetQ,alpha*(1-deadQ/angle));
+  if(sizeDistance>deadS)scale.lerp(targetS,alpha*(1-deadS/sizeDistance));
+  return output.compose(p,q,scale).toArray();
+ }
+ return {update};
 }
 async function startCamera(c, data){
  const system=c.scene.systems['mindar-image-system'];
@@ -89,7 +110,27 @@ async function startCamera(c, data){
  // video dimensions. Rebuild both after the actual camera frame size changes.
  const Controller=window.MINDAR.IMAGE.Controller;
  function dimensions(){return [video.videoWidth,video.videoHeight]}
- function hideAnchors(){for(const a of system.anchorEntities)a.el.updateWorldMatrix(null);}
+ const poses=new Map(),lossTimers=new Map();
+ function resetTracking(){
+  for(const timer of lossTimers.values())clearTimeout(timer);
+  lossTimers.clear();poses.clear();
+ }
+ c.resetTracking=resetTracking;
+ function hideAnchors(){resetTracking();for(const a of system.anchorEntities)a.el.updateWorldMatrix(null);}
+ function applyTrackedPose(a,worldMatrix,targetWidth){
+  const index=a.targetIndex;
+  if(worldMatrix===null){
+   // Hold through a brief detection dropout rather than flashing/restarting.
+   if(!lossTimers.has(index))lossTimers.set(index,setTimeout(()=>{
+    lossTimers.delete(index);poses.delete(index);if(isActive(c))a.el.updateWorldMatrix(null);
+   },450));
+   return;
+  }
+  const pending=lossTimers.get(index);if(pending){clearTimeout(pending);lossTimers.delete(index);}
+  let filter=poses.get(index);
+  if(!filter){filter=createPoseFilter(AFRAME.THREE,targetWidth);poses.set(index,filter);}
+  a.el.updateWorldMatrix(filter.update(worldMatrix,performance.now()));
+ }
  function fit(){
   if(!isActive(c)||!c.controller||!video.videoWidth||!video.videoHeight)return;
   try{system._resize()}catch{}
@@ -105,7 +146,7 @@ async function startCamera(c, data){
   c.inputW=w;c.inputH=h;
   const controller=new Controller({inputWidth:w,inputHeight:h,maxTrack:system.maxTrack,filterMinCF:system.filterMinCF,filterBeta:system.filterBeta,missTolerance:system.missTolerance,warmupTolerance:system.warmupTolerance,onUpdate:update=>{
    if(!isActive(c)||c.controller!==controller||video.videoWidth!==w||video.videoHeight!==h||update.type!=='updateMatrix')return;
-   for(const a of system.anchorEntities)if(a.targetIndex===update.targetIndex)a.el.updateWorldMatrix(update.worldMatrix);
+   for(const a of system.anchorEntities)if(a.targetIndex===update.targetIndex)applyTrackedPose(a,update.worldMatrix,controller.markerDimensions?.[a.targetIndex]?.[0]||1110);
   }});
   c.controller=controller;system.controller=controller;
   const {dimensions:targetSizes}=controller.addImageTargetsFromBuffer(data);if(!targetSizes?.length)throw Error('認識データが正しくありません。');
@@ -144,65 +185,26 @@ async function startCamera(c, data){
  for(const track of stream.getTracks())track.addEventListener('ended',()=>{if(isActive(c))errorStage(c,new Error('カメラが停止しました。もう一度お試しください。'))},{once:true});
  rebuild();
 }
-// Camera-free full-card view: retains all the artwork, fits the available
-// portrait/landscape viewport, and shows the message as large HTML text.
-function startPreview(c){
- const T=AFRAME.THREE,wrap=$('scene-wrap'),cfg=window.NENGA_SETTINGS;
- const renderer=new T.WebGLRenderer({antialias:true,alpha:false});
- c.previewRenderer=renderer;renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setClearColor(0xe3eee9);
- if(T.SRGBColorSpace)renderer.outputColorSpace=T.SRGBColorSpace;
- renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
- wrap.appendChild(renderer.domElement);
- const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,50);
- scene.add(new T.HemisphereLight(0xfff7e2,0x567476,2.1));
- const light=new T.DirectionalLight(0xfff0ce,2.9);light.position.set(-3,4,6);scene.add(light);
- const fill=new T.DirectionalLight(0xc0edff,1.4);fill.position.set(3,-1,4);scene.add(fill);
- const anim=Kakizome.create(T,{config:cfg});c.previewAnim=anim;scene.add(anim.root);
- let time=anim.duration,playing=false,last=0;
- function layout(){
-  const w=wrap.clientWidth,h=wrap.clientHeight;if(!w||!h)return;
-  renderer.setSize(w,h,false);camera.aspect=w/h;
-  // Fit the card and extruded text with a small safety margin.
-  const halfV=Math.tan(camera.fov*Math.PI/360);
-  const distance=Math.max(2.25/2/halfV,3.7/2/(halfV*camera.aspect))*1.04+.24;
-  camera.position.set(0,0,distance);camera.lookAt(0,0,0);camera.updateProjectionMatrix();
- }
- const observer=typeof ResizeObserver==='function'?new ResizeObserver(layout):null;observer?.observe(wrap);
- window.addEventListener('resize',layout);c.cleanupLayout=()=>{observer?.disconnect();window.removeEventListener('resize',layout);};
- $('replay').hidden=false;$('back-ar').hidden=false;$('read-comment').hidden=!cfg.comment.trim();
- function finish(){playing=false;st('完成した年賀状');setComment(c,true);$('replay').textContent='もう一度再生';}
- $('replay').onclick=()=>{time=0;playing=true;last=0;setComment(c,false);st('羊の書き初め');$('replay').textContent='最初から再生';};
- layout();anim.update(time);finish();
- function frame(ts){
-  if(!isActive(c))return;
-  if(playing){time=Math.min(anim.duration,time+(last?(ts-last)/1000:0));anim.update(time);if(time>=anim.duration)finish();}
-  last=ts;renderer.render(scene,camera);c.previewFrame=requestAnimationFrame(frame);
- }
- c.previewFrame=requestAnimationFrame(frame);
-}
-
 async function openStage(next){
  const run=++session;dispose(active);$('scene-wrap').replaceChildren();
  const c={run,closed:false,abort:new AbortController(),scene:null,stream:null,controller:null,video:null,zoom:0};active=c;mode=next;
  $('zoom').textContent='拡大 1×';
- $('stage').hidden=false;$('stage').dataset.mode=next;$('scene-wrap').style.transform='';document.body.style.overflow='hidden';for(const id of ['retry','reticle','zoom','enlarge','read-comment','large-comment','replay','back-ar'])$(id).hidden=true;st('演出を読み込み中…');
+ $('stage').hidden=false;$('stage').dataset.mode=next;$('scene-wrap').style.transform='';document.body.style.overflow='hidden';for(const id of ['retry','reticle','zoom','large-comment'])$(id).hidden=true;st('演出を読み込み中…');
  try{
   if(next==='ar'&&(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia))throw Error('カメラが利用できません。HTTPSのURLをSafari / Chromeで開いてください。');
   await timeout(libraries(next==='ar'),35000,'ライブラリの読み込みに時間がかかっています。');if(!isActive(c))return;
   let data=null;if(next==='ar'){data=await timeout(getMind(t=>{if(isActive(c))st(t)}),180000,'認識データの生成がタイムアウトしました。');if(!isActive(c))return;}
-  if(next==='preview'){startPreview(c);return;}
   const s=document.createElement('a-scene');c.scene=s;s.setAttribute('embedded','');s.setAttribute('vr-mode-ui','enabled: false');s.setAttribute('device-orientation-permission-ui','enabled: false');s.setAttribute('renderer','colorManagement: true; alpha: true; antialias: true');s.setAttribute('loading-screen','enabled: false');s.setAttribute('inspector','url: vendor/disabled-inspector.js');
   if(next==='ar')s.setAttribute('mindar-image','imageTargetSrc: targets.mind; autoStart: false; uiScanning: no; uiLoading: no; uiError: no');
   else s.setAttribute('background','color: #1b3f43');
   s.innerHTML='<a-entity light="type: ambient; intensity: 1.2"></a-entity><a-entity light="type: directional; intensity: 2; color: #fff3dc" position="-2 3 4"></a-entity><a-entity light="type: directional; intensity: 0.8; color: #b3e7ff" position="2 -1 2"></a-entity><a-camera position="'+(next==='ar'?'0 0 0':'0 0 1.45')+'" look-controls="enabled: false" wasd-controls="enabled: false"></a-camera><a-entity id="anchor" '+(next==='ar'?'mindar-image-target="targetIndex: 0"':'position="0 -0.02 0"')+'><a-entity kakizome-show></a-entity></a-entity>';
   const anchor=s.querySelector('#anchor');if(next==='ar'){
    anchor.addEventListener('targetFound',()=>{if(isActive(c)){
-    st('認識しました！');$('reticle').hidden=true;$('enlarge').hidden=false;
-    $('read-comment').hidden=!window.NENGA_SETTINGS?.comment?.trim();
+    st('認識しました！');$('reticle').hidden=true;
     // Keep the recognition trigger, then offer a readable message after the animation.
     clearTimeout(c.commentTimer);c.commentTimer=setTimeout(()=>{if(isActive(c)&&anchor.object3D.visible)setComment(c,true)},(window.NENGA_SETTINGS?.duration||19)*1000);
    }});
-   anchor.addEventListener('targetLost',()=>{if(isActive(c)){clearTimeout(c.commentTimer);st('年賀状を探しています');$('reticle').hidden=false;}});
+   anchor.addEventListener('targetLost',()=>{if(isActive(c)){clearTimeout(c.commentTimer);setComment(c,false);st('年賀状を探しています');$('reticle').hidden=false;}});
   }
   const ready=new Promise(ok=>s.addEventListener('loaded',ok,{once:true}));$('scene-wrap').append(s);if(!s.hasLoaded)await timeout(ready,35000,'3Dシーンの準備に失敗しました。');if(!isActive(c))return;
   if(next==='ar')await startCamera(c,data);else st('羊と花火の3D演出');
@@ -210,8 +212,6 @@ async function openStage(next){
 }
 $('start').onclick=()=>openStage('ar');$('retry').onclick=()=>openStage(mode);$('close').onclick=endStage;
 $('zoom').onclick=()=>{if(active&&mode==='ar')setZoom(active,(active.zoom+1)%zoomLevels.length)};
-$('enlarge').onclick=()=>openStage('preview');$('back-ar').onclick=()=>openStage('ar');
-$('read-comment').onclick=()=>{if(active)setComment(active,$('large-comment').hidden)};
 
 document.addEventListener('visibilitychange',()=>{if(document.hidden)endStage()});
 window.addEventListener('pagehide',endStage);
