@@ -2,16 +2,30 @@
 const $=id=>document.getElementById(id),root=new URL('.',location.href),version=new URL(document.currentScript.src).search;
 window.AFRAME_CDN_ROOT=new URL('vendor/aframe/',root).href;
 const loaded=new Map();
-function script(file){if(!loaded.has(file)){const task=new Promise((ok,no)=>{const s=document.createElement('script');s.src=new URL(file+version,root).href;s.async=false;s.onload=ok;s.onerror=()=>{s.remove();no(Error('ライブラリの読み込みに失敗しました。'));};document.head.append(s)});loaded.set(file,task);task.catch(()=>loaded.delete(file))}return loaded.get(file)}
+function script(file){if(!loaded.has(file)){const task=new Promise((ok,no)=>{const el=document.createElement('script');el.src=new URL(file+version,root).href;el.async=true;el.onload=ok;el.onerror=()=>{el.remove();no(Error(file+' の読み込みに失敗しました。'));};document.head.append(el)});loaded.set(file,task);task.catch(()=>loaded.delete(file))}return loaded.get(file)}
 const timeout=(p,ms,msg)=>{let id;return Promise.race([p,new Promise((_,no)=>id=setTimeout(()=>no(new Error(msg)),ms))]).finally(()=>clearTimeout(id))};
-let libraryPromise;
-async function libraries(){if(!libraryPromise)libraryPromise=(async()=>{
- await script('vendor/aframe/aframe-v1.5.0-csp.min.js');if(!window.AFRAME?.THREE)throw Error('A-Frameの初期化に失敗しました。');
- await script('vendor/mind-ar/mindar-image-aframe.prod.js');if(!window.MINDAR?.IMAGE?.Controller)throw Error('MindARの初期化に失敗しました。');
- await script('config.js');await script('marker.js');await script('drum-art.js');await script('kakizome.js');await script('kakizome-aframe.js');
- const res=await fetch('./config.json'+version,{cache:'no-cache',credentials:'same-origin'});if(!res.ok)throw Error('設定ファイルを読み込めません。');window.NENGA_SETTINGS=NengaConfig.validate(await res.json());
-})().catch(e=>{libraryPromise=null;throw e});return libraryPromise}
-async function getMind(){const r=await fetch('./targets.mind'+version,{credentials:'same-origin',cache:'no-cache'});if(!r.ok||r.headers.get('content-type')?.includes('text/html'))throw Error('認識データがありません。');return r.arrayBuffer()}
+// Let Safari paint each step before beginning expensive JavaScript work.
+async function step(c,label){if(!isActive(c))throw new DOMException('終了しました','AbortError');st(label);await new Promise(ok=>setTimeout(ok,85));if(!isActive(c))throw new DOMException('終了しました','AbortError')}
+async function libraries(c){
+ const stages=[
+  ['vendor/aframe/aframe-v1.5.0-csp.min.js','3Dエンジンを読み込み中…',()=>window.AFRAME?.THREE],
+  ['vendor/mind-ar/mindar-image-aframe.prod.js','画像認識エンジンを読み込み中…',()=>window.MINDAR?.IMAGE?.Controller],
+  ['config.js','設定を読み込み中…',()=>window.NengaConfig],
+  ['marker.js','年賀状の絵柄を準備中…',()=>window.MarkerDesign],
+  ['drum-art.js','ドラムのイラストを読み込み中…',()=>window.NengaDrumArt],
+  ['kakizome.js','書き初め演出を読み込み中…',()=>window.Kakizome],
+  ['kakizome-aframe.js','3D演出を準備中…',()=>window.AFRAME?.components?.['kakizome-show']]
+ ];
+ for(const [file,label,check] of stages){
+  await step(c,label);
+  await timeout(script(file),25000,label.replace('…','')+'に時間がかかっています。再試行してください。');
+  if(!check())throw Error(label.replace('…','')+'に失敗しました。');
+ }
+ await step(c,'年賀状の設定を確認中…');
+ const res=await timeout(fetch('./config.json'+version,{cache:'no-cache',credentials:'same-origin',signal:c.abort.signal}),15000,'設定データの取得がタイムアウトしました。');if(!res.ok)throw Error('設定ファイルを読み込めません。');
+ window.NENGA_SETTINGS=NengaConfig.validate(await timeout(res.json(),15000,'設定データの取得がタイムアウトしました。'));
+}
+async function getMind(c){await step(c,'画像認識データを読み込み中…');const r=await timeout(fetch('./targets.mind'+version,{credentials:'same-origin',cache:'no-cache',signal:c.abort.signal}),20000,'認識データの取得がタイムアウトしました。');if(!r.ok||r.headers.get('content-type')?.includes('text/html'))throw Error('認識データがありません。');return timeout(r.arrayBuffer(),20000,'認識データの取得がタイムアウトしました。')}
 let mode='',session=0,active=null;
 const st=text=>$('stage-status').textContent=text;
 const isActive=c=>active===c&&!c.closed&&!document.hidden;
@@ -47,7 +61,7 @@ function dispose(c){
  stopTracks(c.stream);
  if(c.video){stopTracks(c.video.srcObject);try{c.video.pause();c.video.srcObject=null}catch{}c.video.remove()}
  stopController(c.controller);
- if(c.scene){const system=c.scene.systems?.['mindar-image-system'];if(system)system.stop=()=>{};try{c.scene.pause()}catch{}try{c.scene.remove()}catch{}}
+ if(c.scene){const system=c.scene.systems?.['mindar-image-system'];if(system)system.stop=()=>{};try{c.scene.pause()}catch{}try{c.scene.remove()}catch{}try{c.scene.renderer?.dispose()}catch{}}
  if(active===c)active=null;
  $('scene-wrap').querySelectorAll('video').forEach(v=>{stopTracks(v.srcObject);try{v.srcObject=null}catch{}v.remove()});
 }
@@ -87,16 +101,19 @@ function createPoseFilter(T,targetWidth){
  }
  return {update};
 }
+function requestCamera(c){
+ st('カメラの使用を許可してください');
+ // Called directly from the tap handler, before loading libraries, for iOS.
+ const request=navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:960,max:1280},height:{ideal:720,max:1280},frameRate:{ideal:24,max:30}}});
+ request.then(stream=>{if(!isActive(c))stopTracks(stream);else c.stream=stream}).catch(()=>{});
+ return timeout(request,60000,'カメラの許可待ちがタイムアウトしました。');
+}
 async function startCamera(c, data){
  const system=c.scene.systems['mindar-image-system'];
  if(!system)throw Error('ARエンジンを起動できません。');
- st('カメラの使用を許可してください');
- // If the user closes the experience before a delayed permission request
- // finishes, the newly returned stream is stopped without attaching it.
- const request=navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}});
- request.then(stream=>{if(!isActive(c))stopTracks(stream);else c.stream=stream}).catch(()=>{});
- const stream=await timeout(request,60000,'カメラの許可待ちがタイムアウトしました。');
- if(!isActive(c)){stopTracks(stream);return}
+ const stream=c.stream;
+ if(!stream||!isActive(c)){stopTracks(stream);return}
+ await step(c,'カメラ映像を準備中…');
  c.stream=stream;
  const video=document.createElement('video');c.video=video;
  video.autoplay=true;video.muted=true;video.defaultMuted=true;video.playsInline=true;video.setAttribute('playsinline','');video.setAttribute('aria-hidden','true');video.className='ar-camera-video';
@@ -183,18 +200,21 @@ async function startCamera(c, data){
  // A few mobile browsers omit the video resize event.
  c.poll=setInterval(()=>{if(isActive(c)&&c.controller&&(video.videoWidth!==c.inputW||video.videoHeight!==c.inputH))schedule()},250);
  for(const track of stream.getTracks())track.addEventListener('ended',()=>{if(isActive(c))errorStage(c,new Error('カメラが停止しました。もう一度お試しください。'))},{once:true});
+ await step(c,'画像認識を初期化中…');
  rebuild();
 }
 async function openStage(next){
  const run=++session;dispose(active);$('scene-wrap').replaceChildren();
  const c={run,closed:false,abort:new AbortController(),scene:null,stream:null,controller:null,video:null,zoom:0};active=c;mode=next;
  $('zoom').textContent='拡大 1×';
- $('stage').hidden=false;$('stage').dataset.mode=next;$('scene-wrap').style.transform='';document.body.style.overflow='hidden';for(const id of ['retry','reticle','zoom','large-comment'])$(id).hidden=true;st('演出を読み込み中…');
+ $('stage').hidden=false;$('stage').dataset.mode=next;$('scene-wrap').style.transform='';document.body.style.overflow='hidden';for(const id of ['retry','reticle','zoom','large-comment'])$(id).hidden=true;st('ARを起動中…');
  try{
   if(next==='ar'&&(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia))throw Error('カメラが利用できません。HTTPSのURLをSafari / Chromeで開いてください。');
-  await timeout(libraries(next==='ar'),35000,'ライブラリの読み込みに時間がかかっています。');if(!isActive(c))return;
-  let data=null;if(next==='ar'){data=await timeout(getMind(t=>{if(isActive(c))st(t)}),180000,'認識データの生成がタイムアウトしました。');if(!isActive(c))return;}
-  const s=document.createElement('a-scene');c.scene=s;s.setAttribute('embedded','');s.setAttribute('vr-mode-ui','enabled: false');s.setAttribute('device-orientation-permission-ui','enabled: false');s.setAttribute('renderer','colorManagement: true; alpha: true; antialias: true');s.setAttribute('loading-screen','enabled: false');s.setAttribute('inspector','url: vendor/disabled-inspector.js');
+  if(next==='ar'){const stream=await requestCamera(c);if(!isActive(c)){stopTracks(stream);return}c.stream=stream;}
+  await libraries(c);if(!isActive(c))return;
+  let data=null;if(next==='ar'){data=await getMind(c);if(!isActive(c))return;}
+  await step(c,'3D画面を初期化中…');
+  const s=document.createElement('a-scene');c.scene=s;s.setAttribute('embedded','');s.setAttribute('vr-mode-ui','enabled: false');s.setAttribute('device-orientation-permission-ui','enabled: false');s.setAttribute('renderer','colorManagement: true; alpha: true; antialias: false; maxCanvasWidth: 1000; maxCanvasHeight: 1000');s.setAttribute('loading-screen','enabled: false');s.setAttribute('inspector','url: vendor/disabled-inspector.js');
   if(next==='ar')s.setAttribute('mindar-image','imageTargetSrc: targets.mind; autoStart: false; uiScanning: no; uiLoading: no; uiError: no');
   else s.setAttribute('background','color: #1b3f43');
   s.innerHTML='<a-entity light="type: ambient; intensity: 1.2"></a-entity><a-entity light="type: directional; intensity: 2; color: #fff3dc" position="-2 3 4"></a-entity><a-entity light="type: directional; intensity: 0.8; color: #b3e7ff" position="2 -1 2"></a-entity><a-camera position="'+(next==='ar'?'0 0 0':'0 0 1.45')+'" look-controls="enabled: false" wasd-controls="enabled: false"></a-camera><a-entity id="anchor" '+(next==='ar'?'mindar-image-target="targetIndex: 0"':'position="0 -0.02 0"')+'><a-entity kakizome-show></a-entity></a-entity>';
@@ -206,7 +226,7 @@ async function openStage(next){
    }});
    anchor.addEventListener('targetLost',()=>{if(isActive(c)){clearTimeout(c.commentTimer);setComment(c,false);st('年賀状を探しています');$('reticle').hidden=false;}});
   }
-  const ready=new Promise(ok=>s.addEventListener('loaded',ok,{once:true}));$('scene-wrap').append(s);if(!s.hasLoaded)await timeout(ready,35000,'3Dシーンの準備に失敗しました。');if(!isActive(c))return;
+  const ready=new Promise((ok,no)=>{s.addEventListener('loaded',ok,{once:true});s.addEventListener('render-target-loaded',()=>{const canvas=s.canvas;if(canvas)canvas.addEventListener('webglcontextlost',()=>{if(isActive(c))errorStage(c,new Error('3D描画が停止しました。Safariの他のタブを閉じて再試行してください。'))},{once:true})},{once:true});});$('scene-wrap').append(s);if(!s.hasLoaded)await timeout(ready,20000,'3D画面の準備がタイムアウトしました。Safariの他のタブを閉じて再試行してください。');if(!isActive(c))return;
   if(next==='ar')await startCamera(c,data);else st('羊と花火の3D演出');
  }catch(e){errorStage(c,e)}
 }
