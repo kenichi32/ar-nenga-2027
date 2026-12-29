@@ -1,0 +1,21 @@
+第三者ライブラリの取得・検証記録
+公式npmレジストリからバージョン固定のtarballを取得。各tarballのSHA-512がnpm metadata dist.integrityと一致したことを確認。パッケージ本体の配布JSは変更していません。個別ライセンスはvendor配下に同梱。
+A-Frame/MindAR内部の全依存コードを個別監査したわけではありません。CSPで外部の読み込み・通信を制限します。
+
+aframe 1.5.0
+source: https://registry.npmjs.org/aframe/-/aframe-1.5.0.tgz
+integrity: sha512-QvxxF2jbQbSDnPouPveSm93OxfFUu5V6UmQoLbbf207BR/o4bM3trpMDCoGiYE2oQCe0d/VG56OyFmYDwYDfBg==
+
+mind-ar 1.2.5
+source: https://registry.npmjs.org/mind-ar/-/mind-ar-1.2.5.tgz
+integrity: sha512-YsbiNYaNbI/AMSXYfL+c/vJaFD/RB8uKtAOhmMyOkGZ0vBnEM8+KPh3ee8BH35ldtVudziJpv62qqV6dns/Evw==
+
+qrcodejs 1.0.0
+source: https://registry.npmjs.org/qrcodejs/-/qrcodejs-1.0.0.tgz
+integrity: sha512-67rj3mMBhSBepaD57qENnltO+r8rSYlqM7HGThks/BiyDAkc86sLvkKqjkqPS5v13f7tvnt6dbEf3qt7zq+BCg==
+
+認識データ: MindAR 1.2.5 同梱ソースのOfflineCompiler（TensorFlow.js CPUバックエンド）でこの画像から生成。読み戻したデータにはターゲットが1個、幅1000、高さ700と記録されています。
+画像SHA256: 64e7afaf900e679b06cf30c08eed96e38d2f6b982f6f7fe751c618b9b6734c8c
+認識データSHA256: f9ee59011f314c61fd7c6b0730b86c896d5470b434303b6e82831cb7aab101a6
+
+MindAR配布バンドルに含まれるTensorFlow.jsのApache 2.0ライセンス全文、元の立体文字形状に使用したNoto CJKフォントのライセンス情報も収録。
